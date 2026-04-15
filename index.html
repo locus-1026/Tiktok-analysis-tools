@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comprehensive TikTok Analytics</title>
+    
+    <!-- Dependencies -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg: #0b0c10;
+            --card: #15171e;
+            --text: #e0e0e0;
+            --muted: #8e8e93;
+            --accent1: #ff0050; 
+            --accent2: #00f2fe; 
+            --accent3: #ffb800;
+            --border: #232530;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Outfit', sans-serif; background: var(--bg); color: var(--text); padding: 25px; line-height: 1.6; }
+        .container { max-width: 1200px; margin: 0 auto; padding-bottom: 60px; }
+        
+        .header { text-align: center; margin-bottom: 30px; }
+        .header h1 { font-size: 2.5rem; margin-bottom: 5px; background: -webkit-linear-gradient(45deg, var(--accent1), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        
+        .upload-area { border: 2px dashed var(--border); border-radius: 12px; padding: 40px; text-align: center; background: var(--card); cursor: pointer; transition: 0.3s; margin-bottom: 20px; }
+        .upload-area:hover { border-color: var(--accent2); background: rgba(0, 242, 254, 0.03); }
+        .hidden { display: none !important; }
+
+        .btn-export { background: linear-gradient(90deg, var(--accent1), #d40042); color: white; border: none; padding: 12px 25px; border-radius: 8px; font-family: 'Outfit', sans-serif; font-weight: 600; cursor: pointer; font-size: 1rem; }
+        
+        /* Dashboard Layout */
+        .report-header-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 30px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; }
+        .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; width: 100%; }
+        .meta-item { display: flex; flex-direction: column; }
+        .meta-label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; }
+        .meta-val { font-size: 1.1rem; font-weight: 600; color: var(--accent2); }
+
+        .section-title { font-size: 1.4rem; font-weight: 600; margin: 35px 0 15px; color: #fff; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+
+        .grid-6 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 30px; }
+        .stat-card { background: var(--card); border: 1px solid var(--border); padding: 25px 20px; border-radius: 12px; text-align: center; position: relative; overflow: hidden; }
+        .stat-card::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 3px; background: linear-gradient(90deg, var(--accent1), var(--accent2)); opacity: 0.5; }
+        .stat-val { font-size: 2rem; font-weight: 700; margin: 5px 0; color: #fff; line-height: 1.2; }
+        .stat-label { font-size: 0.85rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+
+        .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+        @media (max-width: 800px) { .charts-row { grid-template-columns: 1fr; } }
+        .chart-box { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+        .chart-container-large { position: relative; height: 300px; width: 100%; }
+        .chart-container-small { position: relative; height: 250px; width: 100%; }
+
+        .table-wrapper { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow-x: auto; margin-bottom: 30px; }
+        table { width: 100%; border-collapse: collapse; text-align: left; }
+        th, td { padding: 15px 20px; border-bottom: 1px solid var(--border); }
+        th { background: rgba(0, 0, 0, 0.3); color: var(--muted); font-weight: 600; white-space: nowrap; }
+        tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
+
+        .diagnostics-box { background: rgba(255, 0, 80, 0.02); border: 1px solid var(--border); border-left: 4px solid var(--accent1); border-radius: 8px; padding: 25px; }
+        .diagnostics-box ul { margin-left: 20px; margin-top: 15px; color: #e0e0e0; }
+        .diagnostics-box li { margin-bottom: 12px; }
+
+        /* Helpers */
+        .color-good { color: #00e676; font-weight: 500; }
+        .color-bad { color: #ff3d00; font-weight: 500; }
+        .color-neutral { color: var(--accent2); font-weight: 500; }
+
+        /* Elegant Header */
+        .elegant-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 30px; }
+        @media (max-width: 700px) { .elegant-header { flex-direction: column; gap: 20px; } }
+        .elegant-header-left { display: flex; flex-direction: column; gap: 6px; }
+        .elegant-title { font-size: 1.8rem; font-weight: 700; color: #fff; margin: 0; line-height: 1.2; }
+        .elegant-handle { font-size: 1.3rem; font-weight: 600; color: #3b82f6; margin: 0; outline: none; transition: 0.2s; word-break: break-all; }
+        .elegant-handle:hover, .elegant-handle:focus { opacity: 0.8; text-decoration: underline; }
+        .elegant-desc { font-family: 'Consolas', 'Courier New', monospace; font-size: 0.85rem; color: #6b7280; outline: none; transition: 0.2s; }
+        .elegant-desc:hover, .elegant-desc:focus { color: #9ca3af; }
+        
+        .elegant-date-badge { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); padding: 8px 16px; border-radius: 20px; font-family: 'Consolas', 'Courier New', monospace; font-size: 0.85rem; color: #9ca3af; display: flex; align-items: center; white-space: nowrap; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header class="header" id="mainHeader">
+        <h1>Comprehensive TikTok Analytics</h1>
+        <p>Drop your Overview, Followers, and Video Data files (.csv or .xlsx)</p>
+    </header>
+
+    <div id="stagingContainer">
+        <div class="upload-area" id="uploadArea">
+            <div class="upload-icon" style="font-size: 2rem; margin-bottom: 10px;">📁</div>
+            <h2>Upload Multiple Files</h2>
+            <p style="color: var(--muted)">Include Video list, Timeline, and Demographic CSV/XLSX for a full report.</p>
+            <input type="file" id="fileInput" accept=".csv, .xlsx" multiple class="hidden">
+        </div>
+
+        <div id="stagedFilesList" style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 25px;"></div>
+        <div style="text-align: center;">
+            <button class="btn-export hidden" id="generateReportBtn">Generate Full Report</button>
+        </div>
+    </div>
+
+    <div id="reportContainer" class="hidden">
+        <div style="display: flex; justify-content: flex-end; margin-bottom: 15px;">
+            <button class="btn-export" id="exportBtn">Download PDF</button>
+        </div>
+
+        <div id="pdfPrintArea">
+            
+            <!-- Elegant Header -->
+            <div class="elegant-header">
+                <div class="elegant-header-left">
+                    <h2 class="elegant-title">TikTok Analytics Report</h2>
+                    <div class="elegant-handle" id="reportHandle" contenteditable="true">@username</div>
+                    <div class="elegant-desc" id="reportBio" contenteditable="true">Account Category · Example Subtitle</div>
+                </div>
+                <div class="elegant-header-right">
+                    <div class="elegant-date-badge" id="elegantDateBadge">
+                         - 
+                    </div>
+                </div>
+            </div>
+
+            <!-- 1. Performance Overview -->
+            <h2 class="section-title" style="margin-top: 0;">1. Performance Overview</h2>
+            <div class="grid-6">
+                <div class="stat-card"><div class="stat-label">Total Video Views</div><div class="stat-val" id="sViews">0</div></div>
+                <div class="stat-card"><div class="stat-label">Total Followers</div><div class="stat-val" id="sFollowers">0</div></div>
+                <div class="stat-card"><div class="stat-label">Total Viewers</div><div class="stat-val" id="sViewers">0</div></div>
+                <div class="stat-card"><div class="stat-label">Total Profile Views</div><div class="stat-val" id="sProfile">0</div></div>
+                <div class="stat-card"><div class="stat-label">Top Video Views</div><div class="stat-val" id="sTopVideo">0</div></div>
+                <div class="stat-card"><div class="stat-label">Main Audience</div><div class="stat-val" id="sAudience" style="font-size:1.4rem;">-</div></div>
+            </div>
+
+            <!-- 2. Daily Reach -->
+            <h2 class="section-title">2. Daily Reach & Follower Graphs</h2>
+            <div class="charts-row">
+                <div class="chart-box">
+                    <h3 style="margin-bottom:15px; font-size:1rem; color:var(--muted)">Daily Views & Viewers</h3>
+                    <div class="chart-container-large"><canvas id="chartReach"></canvas></div>
+                </div>
+                <div class="chart-box">
+                    <h3 style="margin-bottom:15px; font-size:1rem; color:var(--muted)">Total Followers vs Engagement</h3>
+                    <div class="chart-container-large"><canvas id="chartGrowth"></canvas></div>
+                </div>
+            </div>
+            
+            <h2 class="section-title">3. Audience Insights</h2>
+            <div class="charts-row">
+                <div class="chart-box" id="genderBox" style="display:none;">
+                    <h3 style="margin-bottom:15px; font-size:1rem; color:var(--muted)">Audience Gender</h3>
+                    <div class="chart-container-small" style="overflow-y:auto; padding-right:5px;" id="genderTableContainer">
+                        <table style="width:100%; border-collapse: collapse; text-align: left;">
+                            <thead>
+                                <tr>
+                                    <th style="padding: 8px 10px; border-bottom: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 0.85rem;">Gender</th>
+                                    <th style="padding: 8px 10px; border-bottom: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 0.85rem; text-align: right;">Audience %</th>
+                                </tr>
+                            </thead>
+                            <tbody id="genderTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="chart-box" id="territoryBox" style="display:none;">
+                    <h3 style="margin-bottom:15px; font-size:1rem; color:var(--muted)">Top Follower Territories</h3>
+                    <div class="chart-container-small" style="overflow-y:auto; padding-right:5px;" id="territoryTableContainer">
+                        <table style="width:100%; border-collapse: collapse; text-align: left;">
+                            <thead>
+                                <tr>
+                                    <th style="padding: 8px 10px; border-bottom: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 0.85rem;">Territory</th>
+                                    <th style="padding: 8px 10px; border-bottom: 1px solid var(--border); background: transparent; color: var(--muted); font-size: 0.85rem; text-align: right;">Audience %</th>
+                                </tr>
+                            </thead>
+                            <tbody id="territoryTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="chart-box" id="activityBox" style="display:none;">
+                    <h3 style="margin-bottom:15px; font-size:1rem; color:var(--muted)">Active Followers (Time of Day)</h3>
+                    <div class="chart-container-small"><canvas id="chartActivity"></canvas></div>
+                </div>
+            </div>
+
+            <!-- 4. Content Performance -->
+            <h2 class="section-title">4. Content Performance Breakdown</h2>
+            <div class="table-wrapper">
+                <table id="dataTable">
+                    <thead>
+                        <tr>
+                            <th>Video Title</th>
+                            <th>Date</th>
+                            <th>Views</th>
+                            <th>Likes</th>
+                            <th>Comments</th>
+                            <th>Shares</th>
+                            <th>Engagement Rate</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+
+            <!-- 5. Diagnostics -->
+            <h2 class="section-title">5. Diagnostics & Recommendations</h2>
+            <div class="diagnostics-box">
+                <p style="color: var(--muted);">AI-generated strategy highlights based on your combined analytics data:</p>
+                <ul id="diagnosticsList"></ul>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<script>
+    Chart.defaults.color = '#8e8e93';
+    Chart.defaults.borderColor = '#232530';
+    Chart.defaults.font.family = "'Outfit', sans-serif";
+    Chart.defaults.interaction = { mode: 'nearest', axis: 'x', intersect: false };
+    
+    let charts = [];
+    const uploadArea = document.getElementById('uploadArea');
+    const fileInput = document.getElementById('fileInput');
+    const stagingContainer = document.getElementById('stagingContainer');
+    const stagedFilesList = document.getElementById('stagedFilesList');
+    const generateReportBtn = document.getElementById('generateReportBtn');
+    let stagedFiles = [];
+    let detectedHandle = null;
+
+    uploadArea.addEventListener('click', () => fileInput.click());
+    uploadArea.addEventListener('dragover', e => { e.preventDefault(); uploadArea.style.borderColor = '#00f2fe'; });
+    uploadArea.addEventListener('dragleave', () => { uploadArea.style.borderColor = '#232530'; });
+    uploadArea.addEventListener('drop', e => { e.preventDefault(); uploadArea.style.borderColor = '#232530'; if (e.dataTransfer.files.length) stageFiles(e.dataTransfer.files); });
+    fileInput.addEventListener('change', e => { if (e.target.files.length) stageFiles(e.target.files); });
+
+    function stageFiles(files) {
+        for(let i = 0; i < files.length; i++) {
+            if (files[i].name.endsWith('.csv') || files[i].name.endsWith('.xlsx')) stagedFiles.push(files[i]);
+            else alert(`Cannot read ${files[i].name}`);
+        }
+        renderStagedFiles();
+    }
+
+    function renderStagedFiles() {
+        stagedFilesList.innerHTML = '';
+        stagedFiles.forEach((file, index) => {
+            const badge = document.createElement('div');
+            badge.style.cssText = 'background: rgba(0, 242, 254, 0.05); border: 1px solid rgba(0, 242, 254, 0.4); padding: 8px 12px; border-radius: 6px; display: flex; align-items: center; gap: 8px; font-size: 0.9rem; color: #fff;';
+            badge.innerHTML = `<span>📄 ${file.name}</span> <span style="cursor: pointer; color: #ff0050; font-weight: bold; font-size: 1.2rem; line-height: 1;" onclick="removeFile(${index})">×</span>`;
+            stagedFilesList.appendChild(badge);
+        });
+        
+        let hasFiles = stagedFiles.length > 0;
+        generateReportBtn.classList.toggle('hidden', !hasFiles);
+        
+        detectedHandle = null;
+        if (hasFiles) {
+            for (let f of stagedFiles) {
+                let m = f.name.match(/@([a-zA-Z0-9_.-]+)/) || f.name.match(/(?:Data|List|Analytics)_([a-zA-Z0-9_.-]+)_\d{4,}/i);
+                if (m && m[1].toLowerCase() !== 'data') {
+                    detectedHandle = '@' + m[1];
+                    break;
+                }
+            }
+        }
+    }
+    window.removeFile = function(index) { stagedFiles.splice(index, 1); renderStagedFiles(); };
+
+    const parseCSV = file => new Promise(resolve => Papa.parse(file, { header: true, skipEmptyLines: true, dynamicTyping: true, complete: res => resolve(res.data) }));
+    const parseExcel = file => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = e => {
+            let workbook = XLSX.read(e.target.result, {type: 'binary'});
+            let sheets = [];
+            workbook.SheetNames.forEach(name => {
+                let sheetData = XLSX.utils.sheet_to_json(workbook.Sheets[name], { defval: "" });
+                if (sheetData.length > 0) sheets.push(sheetData);
+            });
+            resolve(sheets);
+        };
+        reader.onerror = reject;
+        reader.readAsBinaryString(file);
+    });
+
+    generateReportBtn.addEventListener('click', async () => {
+        generateReportBtn.innerText = 'Analyzing Data...'; generateReportBtn.disabled = true;
+        let allDataFrames = [];
+        for (let file of stagedFiles) {
+            try {
+                if (file.name.endsWith('.xlsx')) {
+                    let sheets = await parseExcel(file);
+                    allDataFrames.push(...sheets);
+                } else {
+                    let data = await parseCSV(file);
+                    allDataFrames.push(data);
+                }
+            } catch(e) { console.error("Parse Error:", e); }
+        }
+        stagingContainer.classList.add('hidden');
+        document.getElementById('reportContainer').classList.remove('hidden');
+        document.getElementById('mainHeader').classList.add('hidden');
+        
+        processAggregatedData(allDataFrames);
+    });
+
+    function formatN(num) {
+        if (!num) return '0';
+        if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+        if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+        return num.toLocaleString();
+    }
+
+    function processAggregatedData(frames) {
+        let stats = {
+            views: 0, likes: 0, comments: 0, shares: 0, profileViews: 0, newViewers: 0, retViewers: 0, followers: 0,
+            timeline: {}, hourlyActivity: {}, videos: [], gender: {}, territory: {}, detectedUsername: null
+        };
+
+        frames.forEach(data => {
+            if (!data || data.length === 0) return;
+            let headers = Object.keys(data[0]);
+            const matchCol = kwArr => headers.find(h => kwArr.some(k => String(h).valueOf() && String(h).toLowerCase().includes(k.toLowerCase())));
+
+            let cDate = matchCol(['date', 'day', '日期', '日付']);
+            let cPostTime = matchCol(['post time', 'create time', '发布时间', '投稿時間']);
+            let cTime = matchCol(['time', 'hour', '时间', '時間']);
+            let cTitle = matchCol(['video title', 'item', 'post', 'link', '标题', '標題', 'タイトル']);
+            let cLink = matchCol(['link', 'url', '链接', '鏈接', 'リンク']);
+            let cViews = matchCol(['video view', 'total view', 'view', '观看', '觀看', '再生']);
+            let cLikes = matchCol(['like', '赞', '讚', 'いいね']);
+            let cComm = matchCol(['comment', '评论', '評論', 'コメント']);
+            let cShare = matchCol(['share', '分享', 'シェア']);
+            let cFoll = headers.find(h => 
+                ['total follower', 'net follower', 'follower', '粉丝', '粉絲', 'フォロワー'].some(k => String(h).valueOf() && String(h).toLowerCase().includes(k.toLowerCase())) &&
+                !['active', '活跃', 'アクティブ'].some(k => String(h).valueOf() && String(h).toLowerCase().includes(k.toLowerCase()))
+            );
+            let cActive = matchCol(['active', '活跃', 'アクティブ']);
+            let cProf = matchCol(['profile view', '主页', '主頁', 'プロフィール']);
+            let cNewV = matchCol(['new viewer', '新观众', '新觀眾', '新規']);
+            let cRetV = matchCol(['returning', '老观众', '老觀眾', 'リピーター']);
+            let cGen = matchCol(['gender', '性别', '性別']);
+            let cTerr = matchCol(['territor', 'region', 'country', 'location', 'place', 'city', 'cities', 'province', 'state', '国家', '地区', '地區', '地域', 'negara', 'país', 'pais']);
+
+            data.forEach(row => {
+                // Deep extraction of username from TikTok specific column formats
+                if (cLink && row[cLink] && !stats.detectedUsername) {
+                    let m = String(row[cLink]).match(/tiktok\.com\/@([a-zA-Z0-9_.-]+)/);
+                    if (m) stats.detectedUsername = '@' + m[1];
+                }
+
+                // Demographics
+                if (cGen && row[cGen]) {
+                    let gStr = String(row[cGen]).trim();
+                    if (gStr && gStr.toLowerCase() !== 'unknown' && gStr.toLowerCase() !== 'others' && gStr !== '其他' && gStr !== '未知') {
+                        let val = 0;
+                        for (let k in row) {
+                            if (k !== cGen) {
+                                let tryVal = parseFloat(String(row[k]).replace(/[^0-9.-]/g, '').trim());
+                                if (!isNaN(tryVal)) { val = tryVal; break; }
+                            }
+                        }
+                        if (!isNaN(val) && val > 0) stats.gender[gStr] = (stats.gender[gStr] || 0) + val;
+                    }
+                }
+                if (cTerr && row[cTerr]) {
+                    let tStr = String(row[cTerr]).trim();
+                    if (tStr && tStr.toLowerCase() !== 'unknown' && tStr.toLowerCase() !== 'others' && tStr !== '其他' && tStr !== '未知') {
+                        let val = 0;
+                        for (let k in row) {
+                            if (k !== cTerr) {
+                                let tryVal = parseFloat(String(row[k]).replace(/[^0-9.-]/g, '').trim());
+                                if (!isNaN(tryVal)) { val = tryVal; break; }
+                            }
+                        }
+                        if (!isNaN(val) && val > 0) stats.territory[tStr] = (stats.territory[tStr] || 0) + val;
+                    }
+                }
+
+                // Hourly Active Followers
+                if (cTime && row[cTime] && cActive && row[cActive]) {
+                    let hr = String(row[cTime]).trim();
+                    let actCnt = Number(String(row[cActive]).replace(/[^0-9.-]/g, '')) || 0;
+                    stats.hourlyActivity[hr] = (stats.hourlyActivity[hr] || 0) + actCnt;
+                }
+
+                // Timeline / Video Data
+                let isVideoRow = (cTitle && row[cTitle]);
+                let targetDateCol = isVideoRow ? (cPostTime || cTime || cDate) : cDate;
+                let targetTimeCol = isVideoRow ? undefined : cTime;
+
+                if ((targetDateCol && row[targetDateCol]) || (!targetDateCol && targetTimeCol && row[targetTimeCol] && !cActive)) {
+                    let dtRaw = targetDateCol ? String(row[targetDateCol]).replace(' 00:00:00', '').trim() : String(row[targetTimeCol]).trim();
+                    if (dtRaw.length < 3 || dtRaw.toLowerCase().includes('unknown')) return;
+
+                    dtRaw = dtRaw.replace(/年|月/g, '-').replace(/日/g, '');
+                    let parts = dtRaw.split(/[^0-9]+/).filter(p => p);
+                    let y, m, d;
+                    if (parts.length >= 3) {
+                        if (parts[0].length === 4) {
+                            y = parts[0]; m = parts[1]; d = parts[2];
+                        } else {
+                            y = parts[2].length === 2 ? '20' + parts[2] : parts[2]; 
+                            m = parts[0]; d = parts[1];
+                        }
+                    } else if (parts.length === 2) {
+                        y = new Date().getFullYear();
+                        m = parts[0]; d = parts[1];
+                    } 
+
+                    let dt = dtRaw;
+                    if (y && m && d) {
+                        m = String(m).padStart(2, '0');
+                        d = String(d).padStart(2, '0');
+                        dt = `${y}-${m}-${d}`;
+                    }
+
+                    let parseNum = r => Number(String(r||'').replace(/[^0-9.-]/g, '')) || 0;
+                    let v = parseNum(row[cViews]);
+                    let l = parseNum(row[cLikes]);
+                    let c = parseNum(row[cComm]);
+                    let s = parseNum(row[cShare]);
+                    let p = parseNum(row[cProf]);
+                    let nv = parseNum(row[cNewV]);
+                    let rv = parseNum(row[cRetV]);
+                    let f = (cFoll && row[cFoll] && cFoll !== cActive) ? parseNum(row[cFoll]) : 0;
+
+                    if (cTitle && row[cTitle]) {
+                        stats.videos.push({ title: String(row[cTitle]), date: dt, v, l, c, s });
+                    } else {
+                        if (!stats.timeline[dt]) stats.timeline[dt] = { v:0, l:0, c:0, s:0, p:0, nv:0, rv:0, f:0 };
+                        stats.timeline[dt].v += v;
+                        stats.timeline[dt].l += l;
+                        stats.timeline[dt].c += c;
+                        stats.timeline[dt].s += s;
+                        stats.timeline[dt].p += p;
+                        stats.timeline[dt].nv += nv;
+                        stats.timeline[dt].rv += rv;
+                        stats.timeline[dt].f += f;
+
+                        stats.views += v; stats.likes += l; stats.comments += c; stats.shares += s;
+                        stats.profileViews += p; stats.newViewers += nv; stats.retViewers += rv;
+                        stats.followers += f;
+                    }
+                }
+            });
+        });
+
+        renderDashboard(stats);
+    }
+
+    function renderDashboard(stats) {
+        let finalUser = detectedHandle || stats.detectedUsername || '@username';
+        document.getElementById('reportHandle').innerText = finalUser;
+
+        let dates = Object.keys(stats.timeline).sort((a,b) => {
+            let da = new Date(a.replace(/-/g, '/'));
+            let db = new Date(b.replace(/-/g, '/'));
+            if (!isNaN(da) && !isNaN(db)) return da - db;
+            return a.localeCompare(b);
+        });
+        if (dates.length === 0) dates = ['N/A'];
+
+        // 1. Elegant Header Date Formatter
+        if (dates.length > 0 && dates[0] !== 'N/A') {
+            let start = new Date(dates[0].replace(/-/g, '/'));
+            let end = new Date(dates[dates.length-1].replace(/-/g, '/'));
+            let days = Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1;
+            
+            let formatDt = d => {
+                let months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+                return `${d.getDate()} ${months[d.getMonth()]}`;
+            };
+            
+            let sStr = formatDt(start);
+            let eStr = formatDt(end);
+            if (start.getFullYear() !== end.getFullYear()) sStr += ` ${start.getFullYear()}`;
+            let yStr = end.getFullYear();
+            
+            let badgeStr = dates.length > 1 ? `${sStr} - ${eStr} ${yStr} · ${days} days` : `${sStr} ${yStr} · 1 day`;
+            document.getElementById('elegantDateBadge').innerText = badgeStr;
+        } else {
+            document.getElementById('elegantDateBadge').innerText = 'No Date Data';
+        }
+
+        let topTerritory = Object.keys(stats.territory).sort((a,b) => stats.territory[b]-stats.territory[a])[0] || 'Unknown';
+
+        let topGender = Object.keys(stats.gender).sort((a,b) => stats.gender[b]-stats.gender[a])[0] || 'Mixed';
+
+        // 2. Metrics
+        let topVideo = stats.videos.sort((a,b) => b.v - a.v)[0];
+        let topVideoViews = topVideo ? topVideo.v : (Object.keys(stats.timeline).length ? Math.max(...Object.values(stats.timeline).map(t=>t.v)) : 0);
+
+        document.getElementById('sViews').innerText = formatN(stats.views);
+        document.getElementById('sFollowers').innerText = formatN(stats.followers);
+        document.getElementById('sViewers').innerText = formatN(stats.newViewers + stats.retViewers) || formatN(stats.views);
+        document.getElementById('sProfile').innerText = formatN(stats.profileViews);
+        document.getElementById('sTopVideo').innerText = formatN(topVideoViews);
+        document.getElementById('sAudience').innerText = `${topGender}, ${topTerritory}`;
+
+        // Chart Utils
+        charts.forEach(c => c.destroy()); charts = [];
+        const ctxReach = document.getElementById('chartReach').getContext('2d');
+        const ctxGrowth = document.getElementById('chartGrowth').getContext('2d');
+        const ctxActivity = document.getElementById('chartActivity').getContext('2d');
+
+        // 3. Charts
+        charts.push(new Chart(ctxReach, {
+            type: 'line',
+            data: {
+                labels: dates,
+                datasets: [
+                    { label: 'Video Views', data: dates.map(d=>stats.timeline[d]?.v || 0), borderColor: '#00f2fe', backgroundColor: 'rgba(0, 242, 254, 0.1)', fill: true, tension: 0.3 },
+                    { label: 'New Viewers', data: dates.map(d=>stats.timeline[d]?.nv || 0), borderColor: '#ff0050', borderDash: [5,5], tension: 0.3 },
+                    { label: 'Ret. Viewers', data: dates.map(d=>stats.timeline[d]?.rv || 0), borderColor: '#ffb800', borderDash: [5,5], tension: 0.3 }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false }
+        }));
+
+        charts.push(new Chart(ctxGrowth, {
+            type: 'bar',
+            data: {
+                labels: dates,
+                datasets: [
+                    { type: 'line', label: 'Total Followers', data: dates.map(d=>stats.timeline[d]?.f || 0), borderColor: '#00e676', backgroundColor: '#00e676', borderWidth: 2, yAxisID:'y1' },
+                    { type: 'bar', label: 'Engagement (Likes/Comm/Share)', data: dates.map(d=>(stats.timeline[d]?.l || 0) + (stats.timeline[d]?.c || 0) + (stats.timeline[d]?.s || 0)), backgroundColor: 'rgba(255,0,80,0.3)' }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y1: { position: 'right' } } }
+        }));
+
+        let rawHrLabels = Object.keys(stats.hourlyActivity).sort((a, b) => Number(a) - Number(b));
+        let hrLabels = rawHrLabels.map(h => String(h).padStart(2, '0') + ':00');
+        let hrData = rawHrLabels.map(h => stats.hourlyActivity[h]);
+        if (hrLabels.length > 0) {
+            document.getElementById('activityBox').style.display = 'block';
+            charts.push(new Chart(ctxActivity, {
+                type: 'line',
+                data: { labels: hrLabels, datasets: [{ label: 'Active Followers vs Time', data: hrData, borderColor: '#ffb800', backgroundColor: 'rgba(255, 184, 0, 0.1)', fill: true, tension: 0.4 }] },
+                options: { responsive: true, maintainAspectRatio: false }
+            }));
+        } else {
+            document.getElementById('activityBox').style.display = 'none';
+        }
+
+        let genLabels = Object.keys(stats.gender).sort((a,b)=>stats.gender[b]-stats.gender[a]);
+
+        if (genLabels.length) {
+            document.getElementById('genderBox').style.display = 'block';
+            const tableBody = document.getElementById('genderTableBody');
+            tableBody.innerHTML = '';
+            genLabels.forEach(g => {
+                let val = stats.gender[g];
+                let displayVal = val > 1 ? val : (val * 100);
+                let pct = displayVal.toFixed(1) + '%';
+                let tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05); color: #fff; font-weight: 500;">${g}</td>
+                    <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: right; color: var(--accent2);">${pct}</td>
+                `;
+                tableBody.appendChild(tr);
+            });
+        } else {
+            document.getElementById('genderBox').style.display = 'none';
+        }
+
+        let terrLabels = Object.keys(stats.territory).sort((a,b)=>stats.territory[b]-stats.territory[a]).slice(0,5);
+
+        if (terrLabels.length) {
+            document.getElementById('territoryBox').style.display = 'block';
+            const tbodyBody = document.getElementById('territoryTableBody');
+            tbodyBody.innerHTML = '';
+            terrLabels.forEach(t => {
+                let val = stats.territory[t];
+                let displayVal = val > 1 ? val : (val * 100);
+                let pct = displayVal.toFixed(1) + '%';
+                let tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05); color: #fff; font-weight: 500;">${t}</td>
+                    <td style="padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: right; color: var(--accent2);">${pct}</td>
+                `;
+                tbodyBody.appendChild(tr);
+            });
+        } else {
+            document.getElementById('territoryBox').style.display = 'none';
+        }
+
+        // 4. Table
+        const tbody = document.querySelector('#dataTable tbody');
+        tbody.innerHTML = '';
+        let tableData = stats.videos.length > 0 ? stats.videos : dates.map(d => ({ title: 'Daily Timeline', date: d, ...(stats.timeline[d] || {v:0,l:0,c:0,s:0}) })).reverse();
+        
+        tableData.forEach(r => {
+            let tr = document.createElement('tr');
+            let eng = r.v > 0 ? (((r.l + r.c + r.s) / r.v) * 100).toFixed(1) + '%' : '0%';
+            tr.innerHTML = `<td>${r.title.substring(0,40)}</td><td>${r.date}</td><td>${formatN(r.v)}</td><td>${formatN(r.l)}</td><td>${formatN(r.c)}</td><td>${formatN(r.s)}</td><td class="color-neutral">${eng}</td>`;
+            tbody.appendChild(tr);
+        });
+
+        // 5. Diagnostics
+        let engRate = stats.views > 0 ? ((stats.likes + stats.comments + stats.shares) / stats.views * 100) : 0;
+        let issues = [];
+        
+        if (engRate < 2.0 && stats.views > 1000) issues.push(`<span class="color-bad">Action Required: Low Engagement (${engRate.toFixed(1)}%).</span> Viewers are seeing the video but not interacting. Try adding "Hook text" or explicit questions in your videos.`);
+        else issues.push(`<span class="color-good">Healthy Engagement (${engRate.toFixed(1)}%).</span> Videos are maintaining solid interaction metrics.`);
+
+        if (stats.followers < 0) issues.push(`<span class="color-bad">Follower Bleed.</span> Net negative followers detected. Review content posted around ${dates[0]} to see if it alienated the core audience.`);
+        else if (stats.followers > 0) issues.push(`<span class="color-good">Stable Follower Acquisition.</span> Accumulated ${formatN(stats.followers)} net followers over the period.`);
+
+        if (stats.returningViewers > stats.newViewers) issues.push(`<span class="color-neutral">Community Dominant:</span> Your returning viewers outweigh new reach. Fantastic for loyalty, but you may need broader, trend-based videos to capture Discovery page reach.`);
+        else if (stats.newViewers > 0) issues.push(`<span class="color-neutral">Discovery Dominant:</span> Content is reaching many new users. Prioritize converting them to followers before the next drop.`);
+
+        document.getElementById('diagnosticsList').innerHTML = issues.map(iss => `<li>${iss}</li>`).join('');
+    }
+
+    exportBtn.addEventListener('click', () => {
+        exportBtn.innerText = 'Creating PDF...'; exportBtn.disabled = true;
+        html2pdf().set({ margin: 0.3, filename: 'Comprehensive_TikTok_Analytics.pdf', image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2, backgroundColor: '#0b0c10' }, jsPDF: { unit: 'in', format: 'legal', orientation: 'portrait' } }).from(document.getElementById('pdfPrintArea')).save().then(() => { exportBtn.innerText = 'Download PDF'; exportBtn.disabled = false; });
+    });
+</script>
+</body>
+</html>
